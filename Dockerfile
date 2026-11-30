@@ -1,5 +1,11 @@
 FROM python:3.12-slim
 
+RUN DEBIAN_FRONTEND=noninteractive apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get upgrade -y --no-install-recommends \
+    && rm -rf /var/lib/apt/lists/* \
+    && pip install --no-cache-dir --upgrade "pip>=26.1.2" \
+    && rm -f /usr/local/lib/python*/ensurepip/_bundled/pip-*.whl
+
 ENV PYTHONUNBUFFERED=1 \
     DATA_DIR=/data \
     PORT=8080
