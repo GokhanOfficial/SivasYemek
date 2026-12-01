@@ -72,3 +72,25 @@ Nginx için `proxy_pass http://127.0.0.1:8080;` yeterlidir.
 - KYK ana sayfası yalnızca içinde bulunulan ayı gösterir. Bu yüzden ayın son günü ertesi günün KYK menüsü görünmeyebilir.
 - Hastane listesi Word dosyası olarak yayınlanıyor. Dosya biçimi PDF'e ya da resme dönerse ayrıştırıcı hata verir. Bu durumda son veri gösterilmeye devam eder ve saatte bir yeniden denenir.
 - Kaynak sitelerin yapısı değişirse ilgili fonksiyonun (`scrapers.py`) güncellenmesi gerekir. Loglarda `başarısız` satırını arayın.
+
+<!-- image-dagitim -->
+## Sunucuda çalıştırma: hazır image, sunucuda derleme yok
+
+Bu proje sunucuda **derlenmez**. GitHub Actions (`.github/workflows/image.yml`) `main`'e her push'ta image'ı
+derler, haftada bir önbelleksiz yeniden derler (taban image ve işletim sistemi paketleri tazelenir) ve GHCR'a basar:
+
+- `ghcr.io/gokhanofficial/sivasyemek:latest`
+
+Sunucu bunu git dışı bir `docker-compose.override.yml` ile çeker; bu dosya `build`'i kapatır:
+
+```yaml
+services:
+  sivas-yemek:
+    build: !reset null
+    image: ghcr.io/gokhanofficial/sivasyemek:latest
+```
+
+Sistem genelindeki Watchtower (`/root/projects/watchtower`) her gün 05:00'te yeni image'ı çekip container'ı
+yeniler. Hemen yayına almak için: `main`'e birleştir, `image` workflow'unun bitmesini bekle, sonra
+`docker compose pull && docker compose up -d --no-build`. Sunucuda `docker compose up --build` çalıştırma.
+Dependabot haftalık minor/patch PR'ları açar; bütün kontroller geçerse otomatik birleştirilir.
