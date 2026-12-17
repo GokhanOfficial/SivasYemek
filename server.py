@@ -18,6 +18,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import signal
 import sys
 import threading
 import time
@@ -88,7 +89,6 @@ class Updater:
                     "last_success": iso(st.get("last_success")),
                     "last_attempt": iso(st.get("last_attempt")),
                     "next_run": iso(st.get("next_run")),
-                    "error": st.get("last_error"),
                     "entries": st.get("entries", []),
                 }
                 for sid, src in SOURCES.items()
@@ -145,32 +145,41 @@ def make_handler(updater: Updater):
     class Handler(SimpleHTTPRequestHandler):
         server_version = "SivasYemek/1.0"
         sys_version = ""
+        timeout = 15
 
-        def do_GET(self) -> None:
+        def _api_route(self) -> tuple[bytes, str, str] | None:
             path = self.path.split("?", 1)[0]
             if path == "/api/menus.json":
-                return self._send(updater.api_bytes, "application/json; charset=utf-8", "no-cache")
+                return updater.api_bytes, "application/json; charset=utf-8", "no-cache"
             if path == "/healthz":
-                return self._send(b'{"ok":true}', "application/json", "no-store")
+                return b'{"ok":true}', "application/json", "no-store"
+            return None
+
+        def do_GET(self) -> None:
+            route = self._api_route()
+            if route is not None:
+                return self._send(*route, send_body=True)
             return super().do_GET()
 
         def do_HEAD(self) -> None:
-            if self.path.split("?", 1)[0] in ("/api/menus.json", "/healthz"):
-                self.send_response(200)
-                self.end_headers()
-                return
+            route = self._api_route()
+            if route is not None:
+                return self._send(*route, send_body=False)
             super().do_HEAD()
 
-        def _send(self, body: bytes, ctype: str, cache: str) -> None:
+        def _send(self, body: bytes, ctype: str, cache: str, *, send_body: bool = True) -> None:
             self.send_response(200)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", cache)
             self.end_headers()
-            self.wfile.write(body)
+            if send_body:
+                self.wfile.write(body)
 
         def end_headers(self) -> None:
             self.send_header("X-Content-Type-Options", "nosniff")
+            self.send_header("Referrer-Policy", "strict-origin-when-cross-origin")
+            self.send_header("X-Frame-Options", "DENY")
             if not self.path.startswith(("/api/", "/healthz")):
                 self.send_header("Cache-Control", "public, max-age=300")
             super().end_headers()
@@ -186,7 +195,7 @@ def make_handler(updater: Updater):
 
 
 def main() -> None:
-    logging.Formatter.converter = lambda *_: datetime.now(TR_TZ).timetuple()  # loglar Türkiye saatiyle
+    logging.Formatter.converter = staticmethod(lambda secs: datetime.fromtimestamp(secs, TR_TZ).timetuple())  # loglar Türkiye saatiyle
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     updater = Updater()
 
@@ -196,6 +205,14 @@ def main() -> None:
 
     threading.Thread(target=updater.loop, name="updater", daemon=True).start()
     httpd = ThreadingHTTPServer((HOST, PORT), make_handler(updater))
+
+    def _handle_sigterm(_signum, _frame) -> None:
+        log.info("Kapanış sinyali alındı, sunucu durduruluyor…")
+        updater.stop.set()
+        threading.Thread(target=httpd.shutdown, daemon=True).start()
+
+    signal.signal(signal.SIGTERM, _handle_sigterm)
+
     log.info("http://%s:%d adresinde yayında", HOST, PORT)
     try:
         httpd.serve_forever()

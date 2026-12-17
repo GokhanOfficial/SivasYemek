@@ -409,7 +409,12 @@
   }
 
   function parseHash() {
-    const raw = decodeURIComponent(location.hash.replace(/^#/, ""));
+    let raw = "";
+    try {
+      raw = decodeURIComponent(location.hash.replace(/^#/, ""));
+    } catch {
+      return { view: "daily", date: null };
+    }
     if (!raw || raw === "bugun") return { view: "daily", date: null };
     if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) return { view: "daily", date: raw };
     if (raw === "haftalik") return { view: "weekly", date: null };
