@@ -86,6 +86,26 @@ class ParseKykTest(unittest.TestCase):
             scrapers.parse_kyk('<h3 id="menuTitle">Ankara Menüsü</h3>', "kahvalti")
 
 
+class ScrapeKykTest(unittest.TestCase):
+    @staticmethod
+    def _page(item: str) -> bytes:
+        card = f'<div class="cardStyle"><p class="cardDate">23 Kasım 2026</p><p class="food-main-text">{item}</p></div>'
+        return f'<h3 id="menuTitle">SİVAS</h3>{card}'.encode("utf-8")
+
+    def _scrape(self, breakfast: str, dinner: str) -> list[dict]:
+        pages = {"false": self._page(breakfast), "true": self._page(dinner)}
+        with mock.patch.object(scrapers, "fetch", side_effect=lambda url, cookies=None, **kw: pages[cookies["mealType"]]):
+            return scrapers.scrape_kyk()
+
+    def test_one_empty_meal_keeps_the_other(self) -> None:
+        entries = self._scrape("", "Tas Kebabı")
+        self.assertEqual([(e["meal"], e["items"]) for e in entries], [("aksam", ["Tas Kebabı"])])
+
+    def test_all_meals_empty_is_a_failure(self) -> None:
+        with self.assertRaises(scrapers.ScrapeError):
+            self._scrape("", "")
+
+
 class ParseCuTest(unittest.TestCase):
     def test_parse_cu_nested_divs_and_bugun(self) -> None:
         html_page = """

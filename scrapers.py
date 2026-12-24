@@ -46,6 +46,19 @@ class ScrapeError(Exception):
     """Kaynak sayfa beklenen biçimde değilse fırlatılır."""
 
 
+class PartialResult(list):
+    """Kaynağın yalnız bir bölümü alınabildiğinde dönen kayıt listesi.
+
+    `error` başarısız bölümün hatasıdır. `meals` o bölümün öğünleridir; None,
+    hangi kayıtların eksik kaldığının bilinemediği anlamına gelir.
+    """
+
+    def __init__(self, entries: list[dict], error: Exception, meals: frozenset[str] | None = None) -> None:
+        super().__init__(entries)
+        self.error = error
+        self.meals = meals
+
+
 # --------------------------------------------------------------------------- yardımcılar
 
 def today_tr() -> date:
@@ -184,6 +197,7 @@ def parse_kyk(page: str, meal: str) -> list[dict]:
 
 def scrape_kyk() -> list[dict]:
     entries = []
+    empty = []
     for meal, meal_flag in (("kahvalti", "false"), ("aksam", "true")):
         page = fetch(
             KYK_URL,
@@ -192,8 +206,14 @@ def scrape_kyk() -> list[dict]:
         ).decode("utf-8", "replace")
         found = parse_kyk(page, meal)
         if not found:
-            raise ScrapeError(f"KYK {meal} listesinde hiç gün bulunamadı")
+            log.warning("KYK %s listesinde hiç gün bulunamadı", meal)
+            empty.append(meal)
         entries += found
+    if empty:
+        error = ScrapeError(f"KYK {', '.join(empty)} listesinde hiç gün bulunamadı")
+        if not entries:
+            raise error
+        return PartialResult(entries, error, frozenset(empty))
     return entries
 
 
@@ -432,7 +452,8 @@ def scrape_hastane() -> list[dict]:
             log.warning("Hastane dosyası atlandı (%s): %s", url, e)
     if not merged:
         raise ScrapeError(f"Hastane .docx dosyalarından menü çıkarılamadı: {last_err}") from last_err
-    return sorted(merged.values(), key=lambda e: (e["date"], e["meal"]))
+    entries = sorted(merged.values(), key=lambda e: (e["date"], e["meal"]))
+    return PartialResult(entries, last_err) if last_err else entries
 
 
 # --------------------------------------------------------------------------- kaynak listesi

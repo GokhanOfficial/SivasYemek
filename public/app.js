@@ -1298,7 +1298,12 @@
       let badgeText = "Bekleniyor";
       let detail = "İlk veri güncellemesi bekleniyor.";
 
-      if (src.ok === true && src.last_success) {
+      if (src.partial && src.ok === true && src.last_success) {
+        badgeClass = "warn";
+        badgeText = "Kısmi";
+        const nextStr = src.next_run ? fmtTimeOnly.format(new Date(src.next_run)) : "yakında";
+        detail = `Listenin bir bölümü alınamadı; bilinen kayıtlar korunuyor. Son güncelleme: ${fmtStamp.format(new Date(src.last_success))}. Sonraki deneme: ${nextStr}.`;
+      } else if (src.ok === true && src.last_success) {
         badgeClass = "ok";
         badgeText = "Güncel";
         detail = `Son güncelleme: ${fmtStamp.format(new Date(src.last_success))} (${src.entries.length} öğün kaydı).`;

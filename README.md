@@ -12,6 +12,7 @@ Sivas'taki üç yemekhanenin günlük menüsünü tek sayfada gösterir:
 
 - Her kaynak **24 saatte bir** güncellenir.
 - Bir kaynak hata verirse (site kapalı, yapı değişmiş, boş liste…) **o kaynak 1 saat sonra** yeniden denenir. Bu, başarılı olana kadar saatte bir tekrarlanır.
+- Bir kaynağın yalnız bir bölümü alınamazsa (bir hastane dosyası bozuksa ya da KYK'da bir öğün boşsa) alınanlar güncellenir, eksik bölümün bilinen kayıtları (en çok 62 gün geriye) korunur ve kaynak "kısmi" işaretlenir. Deneme aralığı 1, 2, 4… saat diye artar, güncelleme aralığını geçmez.
 - Hata sırasında o kaynağın **son başarılı verisi gösterilmeye devam eder**. Sayfanın altında hangi kaynağın ne zaman güncellendiği ve sıradaki denemenin ne zaman yapılacağı yazar.
 - Durum `DATA_DIR/state.json` dosyasında saklanır. Sunucu yeniden başlatıldığında gereksiz yere kazıma yapılmaz, plan kaldığı yerden devam eder.
 
@@ -65,7 +66,8 @@ Nginx için `proxy_pass http://127.0.0.1:8080;` yeterlidir.
 
 - `/` — site
 - `/api/menus.json` — tüm kaynakların verisi ve durumu
-- `/healthz` — sağlık kontrolü
+- `/healthz` — canlılık: süreç çalıştıkça 200 (konteyner sağlık kontrolü bunu kullanır)
+- `/readyz` — izleme: her kaynağın son başarısı, son hata sınıfı, `partial` ve `stale` durumu. Tüm kaynaklar bayatsa (son başarı `UPDATE_INTERVAL_HOURS` + 2 × `RETRY_INTERVAL_HOURS` süresinden eskiyse, varsayılan 26 saat) **503** döner. İlk başarılı güncellemeye kadar da 503'tür.
 
 ## Bilinen sınırlar
 
