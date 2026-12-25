@@ -1,6 +1,36 @@
-# Sivas Yemek
+# <img src="public/favicon.svg" width="32" height="32" alt=""> Sivas Yemek
 
-Sivas'taki üç yemekhanenin günlük menüsünü tek sayfada gösterir:
+Sivas'taki KYK yurtları, Cumhuriyet Üniversitesi (CÜ) öğrenci yemekhanesi ve CÜTF hastane yemekhanesinin günlük menüsünü tek sayfada gösteren web uygulaması.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/daily-dark.webp">
+  <img src="docs/images/daily-light.webp" alt="Günlük görünüm: 12 Ocak Salı günü öğle ve akşam menüleri, her yemekhane için ayrı kartta">
+</picture>
+
+- Günlük görünüm: kahvaltı, öğle ve akşam menüleri, gün şeridi, sıradaki ya da güncel öğün işareti
+- Haftalık görünüm: haftanın yedi günü tek sayfada
+- Arama: bir yemeğin hangi gün ve hangi yemekhanede çıktığını bulma
+- Yemekhaneye göre filtreleme, günün ya da tek bir menünün metnini kopyalama
+- Açık ve koyu tema, telefona uyumlu düzen
+- Her kaynağın son güncelleme zamanını ve durumunu gösteren panel
+
+## Ekran görüntüleri
+
+Görüntülerdeki menüler örnek veridir, yemekhanelerin gerçek listeleri değildir.
+
+| Haftalık görünüm | Arama |
+|---|---|
+| <img src="docs/images/weekly.webp" alt="Haftalık görünüm: 11–17 Ocak haftasının pazartesi, salı ve çarşamba sütunları, bugünün sütunu çerçeveli"> | <img src="docs/images/search.webp" alt="Arama görünümü: köfte araması, eşleşen sözcükler vurgulanmış sonuç listesi"> |
+
+Kaynak durumu paneli; hastane listesinin bir bölümü alınamadığında "Kısmi" rozeti görünür:
+
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/status-dark.webp"><img src="docs/images/status-light.webp" alt="Veri kaynakları paneli: KYK ve CÜ öğrenci yemekhanesi Güncel, hastane yemekhanesi Kısmi rozetli"></picture>
+
+Telefon görünümü:
+
+<p><img src="docs/images/phone.webp" width="320" alt="Telefon görünümü: tarih başlığı, gün şeridi ve KYK kahvaltı kartı"></p>
+
+## Kaynaklar
 
 | Kaynak | Öğünler | Nasıl alınıyor |
 |---|---|---|
@@ -16,18 +46,19 @@ Sivas'taki üç yemekhanenin günlük menüsünü tek sayfada gösterir:
 - Hata sırasında o kaynağın **son başarılı verisi gösterilmeye devam eder**. Sayfanın altında hangi kaynağın ne zaman güncellendiği ve sıradaki denemenin ne zaman yapılacağı yazar.
 - Durum `DATA_DIR/state.json` dosyasında saklanır. Sunucu yeniden başlatıldığında gereksiz yere kazıma yapılmaz, plan kaldığı yerden devam eder.
 
-Python standart kütüphanesi dışında hiçbir bağımlılık yoktur (Python 3.10+).
-
 ## Çalıştırma
+
+Python standart kütüphanesi dışında hiçbir bağımlılık yoktur (Python 3.10+).
 
 ### Docker (önerilen)
 
 ```bash
+docker network create traefik-proxy   # yoksa; docker-compose.yml bu dış ağı bekler
 docker compose up -d --build
 docker compose logs -f
 ```
 
-Site `http://SUNUCU:8080` adresinde açılır. Veriler proje klasöründeki `./data` klasöründe (`state.json`) tutulur. Klasör yoksa otomatik oluşturulur. Konteyner başlarken klasörün sahipliğini kendi kullanıcısına (UID 10001) verir; bu yüzden sunucuda klasörün kime ait olduğu önemli değildir.
+Site yalnız makinenin kendisinden, `http://127.0.0.1:58080` adresinde açılır; dışarıya açmak için ters vekil kullanın. Veriler proje klasöründeki `./data` klasöründe (`state.json`) tutulur. Klasör yoksa otomatik oluşturulur. Konteyner başlarken klasörün sahipliğini kendi kullanıcısına (UID 10001) verir; bu yüzden sunucuda klasörün kime ait olduğu önemli değildir.
 
 ### Docker'sız (systemd)
 
@@ -52,15 +83,15 @@ python3 server.py --once     # tüm kaynakları bir kez çek ve çık (test içi
 
 ## Alan adı ve HTTPS
 
-Uygulamayı bir ters vekilin arkasına koyun. Caddy örneği (`/etc/caddy/Caddyfile`):
+Uygulamayı bir ters vekilin arkasına koyun. Docker Compose kurulumunda port `58080`, systemd ve elle çalıştırmada `8080`'dir. Docker için Caddy örneği (`/etc/caddy/Caddyfile`):
 
 ```
 yemek.ornek.com {
-    reverse_proxy 127.0.0.1:8080
+    reverse_proxy 127.0.0.1:58080
 }
 ```
 
-Nginx için `proxy_pass http://127.0.0.1:8080;` yeterlidir.
+Nginx için `proxy_pass http://127.0.0.1:58080;` yeterlidir.
 
 ## Uç noktalar
 
@@ -79,7 +110,8 @@ Nginx için `proxy_pass http://127.0.0.1:8080;` yeterlidir.
 ## Sunucuda çalıştırma: hazır image, sunucuda derleme yok
 
 Bu proje sunucuda **derlenmez**. GitHub Actions (`.github/workflows/image.yml`) `main`'e her push'ta image'ı
-derler, haftada bir önbelleksiz yeniden derler (taban image ve işletim sistemi paketleri tazelenir) ve GHCR'a basar:
+test edip derler (yalnız `.md`, `docs/` ya da `dependabot.yml` değiştiyse çalışmaz), ayda bir önbelleksiz yeniden derler
+(taban image ve işletim sistemi paketleri tazelenir) ve GHCR'a basar:
 
 - `ghcr.io/gokhanofficial/sivasyemek:latest`
 
@@ -95,4 +127,5 @@ services:
 Sistem genelindeki Watchtower (`/root/projects/watchtower`) her gün 05:00'te yeni image'ı çekip container'ı
 yeniler. Hemen yayına almak için: `main`'e birleştir, `image` workflow'unun bitmesini bekle, sonra
 `docker compose pull && docker compose up -d --no-build`. Sunucuda `docker compose up --build` çalıştırma.
-Dependabot haftalık minor/patch PR'ları açar; bütün kontroller geçerse otomatik birleştirilir.
+Dependabot ayda bir minor/patch PR'ları açar. Yalnız patch güncellemesi içeren PR, bütün kontroller geçerse otomatik
+birleştirilir; minor içerenler elle incelenir.
