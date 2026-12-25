@@ -16,6 +16,16 @@ def _make_docx(document_xml: str) -> bytes:
     return buf.getvalue()
 
 
+def _menu_docx(*rows: tuple[str, ...]) -> bytes:
+    cell = "<w:tc><w:p><w:r><w:t>{}</w:t></w:r></w:p></w:tc>"
+    body = "".join("<w:tr>" + "".join(cell.format(c) for c in row) + "</w:tr>" for row in rows)
+    ns = "http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+    return _make_docx(f'<w:document xmlns:w="{ns}"><w:body><w:tbl>{body}</w:tbl></w:body></w:document>')
+
+
+_HEADER = ("TARİH", "HASTA - PERSONEL ÖĞLE YEMEĞİ", "PERSONEL AKŞAM YEMEĞİ")
+
+
 class HelpersTest(unittest.TestCase):
     def test_turkish_case_and_norm_item(self) -> None:
         self.assertEqual(scrapers.tr_lower("IĞDIR İSTANBUL"), "ığdır istanbul")
@@ -104,6 +114,27 @@ class ScrapeKykTest(unittest.TestCase):
     def test_all_meals_empty_is_a_failure(self) -> None:
         with self.assertRaises(scrapers.ScrapeError):
             self._scrape("", "")
+
+    def test_one_failed_request_keeps_the_other_meal(self) -> None:
+        for failed, kept in (("kahvalti", "aksam"), ("aksam", "kahvalti")):
+            flag = "false" if failed == "kahvalti" else "true"
+            error = TimeoutError("zaman aşımı")
+
+            def fake_fetch(url, cookies=None, **kw):
+                if cookies["mealType"] == flag:
+                    raise error
+                return self._page("Tas Kebabı")
+
+            with self.subTest(failed=failed), mock.patch.object(scrapers, "fetch", side_effect=fake_fetch):
+                entries = scrapers.scrape_kyk()
+                self.assertEqual([e["meal"] for e in entries], [kept])
+                self.assertIs(entries.error, error)
+                self.assertEqual(entries.meals, frozenset({failed}))
+
+    def test_all_requests_failing_is_a_failure(self) -> None:
+        with mock.patch.object(scrapers, "fetch", side_effect=TimeoutError("zaman aşımı")):
+            with self.assertRaises(TimeoutError):
+                scrapers.scrape_kyk()
 
 
 class ParseCuTest(unittest.TestCase):
@@ -231,6 +262,38 @@ class ParseHastaneTest(unittest.TestCase):
         self.assertEqual(len(entries), 1)
         self.assertEqual(entries[0]["date"], "2026-11-25")
         self.assertEqual(entries[0]["items"], ["Yayla Çorbası"])
+
+    def test_menu_without_readable_days_is_an_error(self) -> None:
+        for name, docx in (
+            ("tarih biçimi değişmiş", _menu_docx(_HEADER, ("1 Aralık 2026 Salı", "Çorba", "Çorba"))),
+            ("sütun eklenmiş", _menu_docx(("GÜN",) + _HEADER, ("Salı", "01.12.2026", "Çorba", "Çorba"))),
+        ):
+            with self.subTest(name), self.assertRaises(scrapers.ScrapeError):
+                scrapers.parse_hastane_docx(docx)
+
+    def test_blank_or_unrelated_document_is_not_an_error(self) -> None:
+        for name, docx in (
+            ("boş şablon", _menu_docx(_HEADER, ("", "", ""))),
+            ("tarihleri yazılı boş liste", _menu_docx(_HEADER, ("01.12.2026", "", ""))),
+            ("menü olmayan belge", _menu_docx(("Birim", "Telefon"), ("Mutfak", "Dahili"))),
+        ):
+            with self.subTest(name):
+                self.assertEqual(scrapers.parse_hastane_docx(docx), [])
+
+    def test_scrape_hastane_is_partial_when_a_menu_yields_no_days(self) -> None:
+        files = {
+            "a.docx": _menu_docx(_HEADER, ("01.12.2026", "Çorba", "Çorba")),
+            "b.docx": _menu_docx(_HEADER, ("1 Ocak 2027", "Çorba", "Çorba")),
+        }
+        index = b'<a href="/a.docx">a</a><a href="/b.docx">b</a>'
+        fetch = lambda url, **kw: index if url == scrapers.HASTANE_URL else files[url.rsplit("/", 1)[1]]
+        with mock.patch.object(scrapers, "fetch", side_effect=fetch):
+            entries = scrapers.scrape_hastane()
+            self.assertIsInstance(entries, scrapers.PartialResult)
+            self.assertEqual(len(entries), 2)
+
+            files["b.docx"] = _menu_docx(_HEADER)
+            self.assertNotIsInstance(scrapers.scrape_hastane(), scrapers.PartialResult)
 
 
 if __name__ == "__main__":

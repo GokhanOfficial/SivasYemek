@@ -42,7 +42,7 @@ Telefon görünümü:
 
 - Her kaynak **24 saatte bir** güncellenir.
 - Bir kaynak hata verirse (site kapalı, yapı değişmiş, boş liste…) **o kaynak 1 saat sonra** yeniden denenir. Bu, başarılı olana kadar saatte bir tekrarlanır.
-- Bir kaynağın yalnız bir bölümü alınamazsa (bir hastane dosyası bozuksa ya da KYK'da bir öğün boşsa) alınanlar güncellenir, eksik bölümün bilinen kayıtları (en çok 62 gün geriye) korunur ve kaynak "kısmi" işaretlenir. Deneme aralığı 1, 2, 4… saat diye artar, güncelleme aralığını geçmez.
+- Bir kaynağın yalnız bir bölümü alınamazsa (bir hastane dosyası bozuksa ya da dolu olduğu halde hiçbir günü okunamıyorsa; KYK'da bir öğünün isteği başarısızsa ya da listesi boşsa) alınanlar güncellenir, eksik bölümün bilinen kayıtları (en çok 62 gün geriye) korunur ve kaynak "kısmi" işaretlenir. Deneme aralığı 1, 2, 4… saat diye artar, güncelleme aralığını geçmez.
 - Hata sırasında o kaynağın **son başarılı verisi gösterilmeye devam eder**. Sayfanın altında hangi kaynağın ne zaman güncellendiği ve sıradaki denemenin ne zaman yapılacağı yazar.
 - Durum `DATA_DIR/state.json` dosyasında saklanır. Sunucu yeniden başlatıldığında gereksiz yere kazıma yapılmaz, plan kaldığı yerden devam eder.
 
