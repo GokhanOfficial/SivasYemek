@@ -68,7 +68,7 @@
 
 [data-theme="dark"] {
   --bg: #121110;
-  --bg-subtle: #1b1917;
+  --bg-subtle: #2a2622;
   --bg-glass: rgba(18, 17, 16, 0.86);
   --surface: #1c1a18;
   --surface-hover: #23201d;
@@ -288,6 +288,11 @@ input {
   background: var(--surface);
   color: var(--ink);
   box-shadow: var(--shadow-xs);
+}
+
+/* Koyu temada --surface raydan koyu kalır; seçili sekme raydan açık olmalı. */
+[data-theme="dark"] .view-tab[aria-selected="true"] {
+  background: var(--border-strong);
 }
 
 .topbar-actions {
@@ -1445,6 +1450,11 @@ mark {
   background: linear-gradient(90deg, var(--bg-subtle) 25%, var(--border) 50%, var(--bg-subtle) 75%);
   background-size: 200% 100%;
   animation: shimmer 1.5s infinite linear;
+}
+
+/* Koyu temada --border ile --bg-subtle çok yakın; parıltı görünür kalsın. */
+[data-theme="dark"] :is(.sk-line, .sk-pill, .sk-card) {
+  background-image: linear-gradient(90deg, var(--bg-subtle) 25%, var(--border-strong) 50%, var(--bg-subtle) 75%);
 }
 
 .sk-hero {

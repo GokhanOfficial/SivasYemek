@@ -197,23 +197,27 @@ def parse_kyk(page: str, meal: str) -> list[dict]:
 
 def scrape_kyk() -> list[dict]:
     entries = []
-    empty = []
+    failed: dict[str, Exception] = {}
     for meal, meal_flag in (("kahvalti", "false"), ("aksam", "true")):
-        page = fetch(
-            KYK_URL,
-            cookies={"city": "Sivas", "mealType": meal_flag},
-            allowed_hosts=("kykyemek.com",),
-        ).decode("utf-8", "replace")
-        found = parse_kyk(page, meal)
-        if not found:
-            log.warning("KYK %s listesinde hiç gün bulunamadı", meal)
-            empty.append(meal)
+        try:
+            page = fetch(
+                KYK_URL,
+                cookies={"city": "Sivas", "mealType": meal_flag},
+                allowed_hosts=("kykyemek.com",),
+            ).decode("utf-8", "replace")
+            found = parse_kyk(page, meal)
+            if not found:
+                raise ScrapeError(f"KYK {meal} listesinde hiç gün bulunamadı")
+        except Exception as e:  # ağ, HTTP, ayrıştırma… diğer öğün yine alınır
+            log.warning("KYK %s listesi alınamadı: %s", meal, e)
+            failed[meal] = e
+            continue
         entries += found
-    if empty:
-        error = ScrapeError(f"KYK {', '.join(empty)} listesinde hiç gün bulunamadı")
+    if failed:
+        error = next(iter(failed.values()))
         if not entries:
             raise error
-        return PartialResult(entries, error, frozenset(empty))
+        return PartialResult(entries, error, frozenset(failed))
     return entries
 
 
@@ -390,6 +394,25 @@ def _cell_lines(tc: ET.Element) -> list[str]:
     return [x for x in (norm_item(line) for line in lines) if x]
 
 
+def _is_filled_menu(root: ET.Element) -> bool:
+    """Öğle/akşam başlıklı ve başlık dışında dolu satırı olan bir tablo var mı?
+
+    Boş şablonu ve menü olmayan belgeyi, biçimi değiştiği için okunamayan
+    listeden ayırır.
+    """
+    for tbl in root.iter(W + "tbl"):
+        headed = filled = False
+        for tr in tbl.findall(W + "tr"):
+            cells = [tr_upper(" ".join(_cell_lines(tc))) for tc in tr.findall(W + "tc")]
+            if any("ÖĞLE" in t or "AKŞAM" in t for t in cells):
+                headed = True
+            elif any(cells[1:]):
+                filled = True
+        if headed and filled:
+            return True
+    return False
+
+
 def parse_hastane_docx(data: bytes) -> list[dict]:
     try:
         with zipfile.ZipFile(io.BytesIO(data)) as z:
@@ -432,6 +455,8 @@ def parse_hastane_docx(data: bytes) -> list[dict]:
                         "date": day.isoformat(), "meal": meal, "items": cells[i],
                         "notes": [], "calories": None,
                     }
+    if not entries and _is_filled_menu(root):
+        raise ScrapeError("Hastane menü dosyasından gün çıkarılamadı (biçim değişmiş olabilir)")
     return list(entries.values())
 
 
